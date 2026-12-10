@@ -46,7 +46,8 @@ export async function apiResponse(
   const access = useAuth.getState().token;
   const send = (token: string | null) => {
     const headers = new Headers(init.headers);
-    if (init.body) headers.set("Content-Type", "application/json");
+    if (init.body && !headers.has("Content-Type"))
+      headers.set("Content-Type", "application/json");
     if (token) headers.set("Authorization", `Bearer ${token}`);
     return fetch(`/api/v1${path}`, {
       ...init,

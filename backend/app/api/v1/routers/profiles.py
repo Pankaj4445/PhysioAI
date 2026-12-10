@@ -1,13 +1,15 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from anyio import open_file
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from sqlalchemy import select
 
-from app.api.v1.dependencies import DB, Doctor, Patient, scoped_patient
+from app.api.v1.dependencies import DB, Actor, Doctor, Patient, scoped_patient
 from app.api.v1.routers.auth import user_view
 from app.models import Assignment, Progress, User
 from app.schemas import DoctorProfile, PatientProfile
+from app.services.media import photo_type, profile_photo, upload
 
 router = APIRouter(tags=["Profiles"])
 
@@ -87,3 +89,55 @@ async def pain_alerts(actor: Doctor, db: DB):
 @router.get("/patients/{patient_id}")
 async def patient_detail(patient_id: UUID, actor: Doctor, db: DB):
     return user_view(await scoped_patient(db, actor, patient_id))
+
+
+@router.get("/patients/me/care-team")
+async def care_team(actor: Patient, db: DB):
+    rows = await db.scalars(
+        select(User)
+        .join(Assignment, Assignment.doctor_id == User.id)
+        .where(Assignment.patient_id == actor.id)
+        .order_by(User.name)
+    )
+    return [
+        {
+            "id": item.id,
+            "name": item.name,
+            "profile": {
+                key: item.profile.get(key)
+                for key in ("specialization", "clinic", "phone", "address")
+            },
+        }
+        for item in rows
+    ]
+
+
+@router.put("/profile/photo", status_code=204)
+async def put_photo(request: Request, actor: Actor, db: DB):
+    await upload(request, profile_photo(actor.id), photo=True)
+
+
+@router.get("/profiles/{user_id}/photo")
+async def get_photo(user_id: UUID, actor: Actor, db: DB):
+    if user_id != actor.id:
+        if actor.role == "DOCTOR":
+            await scoped_patient(db, actor, user_id)
+        elif actor.role != "PATIENT" or await db.get(Assignment, (user_id, actor.id)) is None:
+            raise HTTPException(404, "Profile photo not found")
+    path = profile_photo(user_id)
+    try:
+        async with await open_file(path, "rb") as file:
+            content = await file.read()
+            media_type = photo_type(content[:8])
+    except FileNotFoundError as error:
+        raise HTTPException(404, "Profile photo not found") from error
+    if media_type is None:
+        raise HTTPException(404, "Profile photo not found")
+    return Response(
+        content,
+        media_type=media_type,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

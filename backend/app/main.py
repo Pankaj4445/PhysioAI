@@ -11,7 +11,16 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from starlette.exceptions import HTTPException
 
-from app.api.v1.routers import appointments, auth, chat, knowledge, profiles, progress, treatment
+from app.api.v1.routers import (
+    appointments,
+    auth,
+    chat,
+    inbox,
+    knowledge,
+    profiles,
+    progress,
+    treatment,
+)
 from app.core.config import settings
 from app.db.session import engine, redis, sessions
 
@@ -40,7 +49,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
-for module in (auth, profiles, appointments, treatment, progress, knowledge, chat):
+for module in (auth, profiles, appointments, treatment, progress, knowledge, chat, inbox):
     app.include_router(module.router, prefix="/api/v1")
 
 

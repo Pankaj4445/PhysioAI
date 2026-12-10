@@ -1,3 +1,4 @@
+import { PhotoUpload } from "./contacts";
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { api, json, queries } from "../api/client";
@@ -49,6 +50,7 @@ export function Profile({ user }: { user: User }) {
   return (
     <>
       <PageTitle title="Profile" detail={user.email} />
+      <PhotoUpload user={user} />
       <Card
         title={doctor ? "Practice profile & availability" : "Health profile"}
       >
@@ -61,6 +63,8 @@ export function Profile({ user }: { user: User }) {
                   specialization: text(data, "specialization"),
                   license_number: text(data, "license_number"),
                   clinic: text(data, "clinic"),
+                  phone: text(data, "phone"),
+                  address: text(data, "address"),
                   bio: text(data, "bio"),
                   duration: Number(text(data, "duration")),
                   availability: windows,
@@ -69,6 +73,7 @@ export function Profile({ user }: { user: User }) {
                     .filter(Boolean),
                 }
               : {
+                  phone: text(data, "phone"),
                   date_of_birth: text(data, "date_of_birth") || null,
                   demographics: text(data, "demographics"),
                   primary_complaint: text(data, "primary_complaint"),
@@ -87,6 +92,25 @@ export function Profile({ user }: { user: User }) {
           }}
         >
           <div className="form-grid">
+            <Field label="Contact number">
+              <input
+                name="phone"
+                type="tel"
+                autoComplete="tel"
+                defaultValue={value("phone")}
+                maxLength={40}
+              />
+            </Field>
+            {doctor && (
+              <Field label="Clinic address">
+                <textarea
+                  name="address"
+                  autoComplete="street-address"
+                  defaultValue={value("address")}
+                  maxLength={500}
+                />
+              </Field>
+            )}
             {doctor ? (
               <>
                 <Field label="Specialization">

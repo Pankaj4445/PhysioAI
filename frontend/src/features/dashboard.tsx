@@ -1,3 +1,4 @@
+import { Photo } from "./contacts";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
@@ -294,11 +295,14 @@ export function PatientDetail() {
         }
       />
       <Card title="Health profile">
+        <Photo id={patient.data.id} name={patient.data.name} />
         <dl className="form-grid">
           {(
             [
               ["Primary complaint", "primary_complaint"],
               ["Medical history", "medical_history"],
+              ["Contact number", "phone"],
+              ["Demographics", "demographics"],
               ["Mobility baseline", "mobility_baseline"],
               ["Date of birth", "date_of_birth"],
             ] as const

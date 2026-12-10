@@ -10,7 +10,7 @@ FROM python:3.12-alpine
 ENV PATH="/srv/physio/.venv/bin:${PATH}" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 RUN adduser -D -H -u 10001 physio && mkdir -p /media && chown physio:physio /media
 WORKDIR /srv/physio
-COPY --from=builder /srv/physio .
+COPY --from=builder --chown=10001:10001 /srv/physio .
 USER physio
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

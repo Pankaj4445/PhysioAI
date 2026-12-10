@@ -1,3 +1,4 @@
+import { useAuth } from "../store/auth";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays } from "lucide-react";
@@ -214,6 +215,7 @@ function AppointmentRow({
     queryFn: () => api<string[]>(`/doctors/${item.doctor_id}/slots?day=${day}`),
     enabled: reschedule && Boolean(day),
   });
+  const userId = useAuth((state) => state.user?.id);
   const active = item.status === "PENDING" || item.status === "CONFIRMED";
   const update = (status: Appointment["status"], starts_at?: string) =>
     action.run(async () => {
@@ -229,6 +231,23 @@ function AppointmentRow({
       ]);
       return result;
     });
+  const decide = (accept: boolean) =>
+    action.run(async () => {
+      const result = await api<Appointment>(
+        `/appointments/${item.id}/reschedule-decision`,
+        json("POST", { accept }),
+      );
+      await Promise.all(
+        [
+          ["appointments"],
+          ["slots"],
+          ["patients"],
+          ["notifications"],
+          ["care-team"],
+        ].map((queryKey) => queries.invalidateQueries({ queryKey })),
+      );
+      return result;
+    });
   return (
     <li>
       <div className="row-main">
@@ -241,12 +260,38 @@ function AppointmentRow({
             {dateLabel(item.starts_at)} UTC ·{" "}
             {item.mode === "IN_PERSON" ? "In person" : "Tele-rehab"}
           </p>
+          <p>Applied {dateLabel(item.created_at)} UTC</p>
         </div>
         <Status value={item.status} />
       </div>
+      {item.proposed_start && (
+        <div className="notice">
+          <p>Proposed time: {dateLabel(item.proposed_start)} UTC</p>
+          {item.proposal_by === userId ? (
+            <p>Waiting for the other participant to respond.</p>
+          ) : (
+            <div className="actions">
+              <button
+                className="button primary"
+                disabled={action.busy}
+                onClick={() => void decide(true)}
+              >
+                Accept new time
+              </button>
+              <button
+                className="button outline"
+                disabled={action.busy}
+                onClick={() => void decide(false)}
+              >
+                Decline
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {active && (
         <div className="actions">
-          {doctor && item.status === "PENDING" && (
+          {doctor && item.status === "PENDING" && !item.proposed_start && (
             <button
               className="button primary"
               disabled={action.busy}
@@ -266,7 +311,7 @@ function AppointmentRow({
           )}
           <button
             className="button outline"
-            disabled={action.busy}
+            disabled={action.busy || Boolean(item.proposed_start)}
             onClick={() => setReschedule(!reschedule)}
           >
             {reschedule ? "Close" : "Reschedule"}

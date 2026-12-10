@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.dependencies import scoped_patient
 from app.models import Exercise, Treatment, User, VideoJob
 from app.schemas import Plan
+from app.services.media import exercise_video
+from app.services.notifications import notify
 
 
 class TreatmentService:
@@ -37,8 +39,18 @@ class TreatmentService:
         await scoped_patient(self.db, actor, patient_id)
         await self.db.execute(select(User.id).where(User.id == patient_id).with_for_update())
         ids = {exercise.exercise_id for exercise in data.exercises}
-        if len(await self.library(actor.id, ids)) != len(ids):
+        exercises = await self.library(actor.id, ids)
+        if len(exercises) != len(ids):
             raise HTTPException(422, "A prescribed exercise is unavailable")
+        missing = [
+            item.name
+            for item in exercises
+            if not exercise_video(actor.id, item.id, item.name).is_file()
+        ]
+        if missing:
+            raise HTTPException(
+                422, "Upload an exercise video before assigning: " + ", ".join(missing)
+            )
         await self.db.execute(
             update(Treatment)
             .where(
@@ -52,6 +64,7 @@ class TreatmentService:
             doctor_id=actor.id, patient_id=patient_id, content=data.model_dump(mode="json")
         )
         self.db.add(plan)
+        notify(self.db, patient_id, "A treatment plan was assigned", "/patient/treatment")
         await self.db.commit()
         return plan
 
@@ -76,7 +89,7 @@ class TreatmentService:
             )
             .order_by(VideoJob.created_at.desc())
         ):
-            if actor.role == "DOCTOR" or row.status == "COMPLETED":
+            if row.status == "COMPLETED":
                 videos.setdefault((row.treatment_id, row.exercise_id), row)
         return [
             {
@@ -90,7 +103,20 @@ class TreatmentService:
                         **item,
                         "name": exercises[item["exercise_id"]].name,
                         "instructions": exercises[item["exercise_id"]].instructions,
-                        "video": video_view(videos.get((plan.id, UUID(item["exercise_id"])))),
+                        "video": (
+                            {
+                                "id": item["exercise_id"],
+                                "status": "COMPLETED",
+                                "metadata": None,
+                                "media_path": f"/treatments/{plan.id}/exercises/{item['exercise_id']}/video",
+                            }
+                            if exercise_video(
+                                plan.doctor_id,
+                                UUID(item["exercise_id"]),
+                                exercises[item["exercise_id"]].name,
+                            ).is_file()
+                            else video_view(videos.get((plan.id, UUID(item["exercise_id"]))))
+                        ),
                     }
                     for item in plan.content["exercises"]
                 ],

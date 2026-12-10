@@ -1,6 +1,7 @@
+import * as Dialog from "@radix-ui/react-dialog";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { MessageCircle, Plus, Send } from "lucide-react";
+import { MessageCircle, Plus, Send, X } from "lucide-react";
 import { api, apiResponse, json, queries, readEvents } from "../api/client";
 import {
   Card,
@@ -16,10 +17,51 @@ import {
 } from "../components/ui";
 import type { Citation, Conversation, Message, User } from "../types";
 
-export function Chat({ user }: { user: User }) {
+export function ChatPopup({ user }: { user: User }) {
+  return (
+    <Dialog.Root>
+      <Dialog.Trigger asChild>
+        <button className="chat-launcher" aria-label="Open PhysioAI chat">
+          <MessageCircle size={24} />
+        </button>
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="dialog-overlay chat-overlay" />
+        <Dialog.Content className="chat-popup">
+          <div className="chat-popup-header">
+            <Dialog.Title>
+              {user.role === "DOCTOR"
+                ? "Clinical AI copilot"
+                : "Physio chatbot"}
+            </Dialog.Title>
+            <Dialog.Close asChild>
+              <button className="button subtle" aria-label="Close chat">
+                <X size={20} />
+              </button>
+            </Dialog.Close>
+          </div>
+          <Dialog.Description className="sr-only">
+            Ask about rehabilitation or choose a help topic.
+          </Dialog.Description>
+          <Chat user={user} compact />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+export function Chat({
+  user,
+  compact = false,
+}: {
+  user: User;
+  compact?: boolean;
+}) {
   const doctor = user.role === "DOCTOR";
   const [patient, setPatient] = useState(doctor ? "" : user.id);
   const [conversation, setConversation] = useState("");
+  const [threadVersion, setThreadVersion] = useState(0);
+  const [help, setHelp] = useState(false);
   const patients = useQuery({
     queryKey: ["patients"],
     queryFn: () => api<User[]>("/patients"),
@@ -31,42 +73,109 @@ export function Chat({ user }: { user: User }) {
   });
   return (
     <>
-      <PageTitle
-        title={doctor ? "Clinical AI copilot" : "Physio chatbot"}
-        detail="Ask about rehabilitation in the context of the assigned treatment plan."
-      />
-      <div className="chat-grid">
-        <Card title="Conversations">
-          <button
-            className="button outline full"
-            onClick={() => setConversation("")}
-          >
-            <Plus size={16} /> New conversation
-          </button>
-          <State loading={history.isPending} error={history.error} />
-          <div className="chat-list">
-            {history.data?.map((row) => (
+      {!compact && (
+        <PageTitle
+          title={doctor ? "Clinical AI copilot" : "Physio chatbot"}
+          detail="Ask about rehabilitation in the context of the assigned treatment plan."
+        />
+      )}
+      <div className={compact ? "chat-grid chat-compact" : "chat-grid"}>
+        {compact && (
+          <details className="chat-history">
+            <summary>Conversation history</summary>
+            <div className="stack">
               <button
-                className={row.id === conversation ? "selected" : ""}
-                key={row.id}
-                aria-pressed={row.id === conversation}
+                className="button outline fit"
                 onClick={() => {
-                  setPatient(row.patient_id);
-                  setConversation(row.id);
+                  setConversation("");
+                  setThreadVersion((value) => value + 1);
                 }}
               >
-                {doctor && (
-                  <strong>
-                    {patients.data?.find((item) => item.id === row.patient_id)
-                      ?.name ?? "Patient"}
-                  </strong>
-                )}
-                <span>{dateLabel(row.created_at)} UTC</span>
+                <Plus size={16} /> New conversation
               </button>
-            ))}
-          </div>
-        </Card>
+              <State loading={history.isPending} error={history.error} />
+              <div className="chat-list">
+                {history.data?.map((row) => (
+                  <button
+                    key={row.id}
+                    onClick={() => {
+                      setPatient(row.patient_id);
+                      setConversation(row.id);
+                    }}
+                  >
+                    {doctor
+                      ? `${patients.data?.find((person) => person.id === row.patient_id)?.name ?? "Patient"} · `
+                      : ""}
+                    {dateLabel(row.created_at)} UTC
+                  </button>
+                ))}
+              </div>
+            </div>
+          </details>
+        )}
+        {!compact && (
+          <Card title="Conversations">
+            <button
+              className="button outline full"
+              onClick={() => {
+                setConversation("");
+                setThreadVersion((value) => value + 1);
+              }}
+            >
+              <Plus size={16} /> New conversation
+            </button>
+            <State loading={history.isPending} error={history.error} />
+            <div className="chat-list">
+              {history.data?.map((row) => (
+                <button
+                  className={row.id === conversation ? "selected" : ""}
+                  key={row.id}
+                  aria-pressed={row.id === conversation}
+                  onClick={() => {
+                    setPatient(row.patient_id);
+                    setConversation(row.id);
+                  }}
+                >
+                  {doctor && (
+                    <strong>
+                      {patients.data?.find((item) => item.id === row.patient_id)
+                        ?.name ?? "Patient"}
+                    </strong>
+                  )}
+                  <span>{dateLabel(row.created_at)} UTC</span>
+                </button>
+              ))}
+            </div>
+          </Card>
+        )}
         <Card>
+          <button
+            className="button outline"
+            aria-expanded={help}
+            onClick={() => setHelp(!help)}
+          >
+            What can you do?
+          </button>
+          {help && (
+            <div className="notice spaced">
+              <ul className="help-topics">
+                {(doctor
+                  ? [
+                      "Summarize assigned treatment plans",
+                      "Review reported recovery trends",
+                      "Find rehabilitation guidance and sources",
+                    ]
+                  : [
+                      "Explain prescribed exercises",
+                      "Summarize the treatment plan",
+                      "Review recorded recovery progress",
+                    ]
+                ).map((topic) => (
+                  <li key={topic}>{topic}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {doctor && (
             <Field label="Patient">
               <select
@@ -88,7 +197,7 @@ export function Chat({ user }: { user: User }) {
           <State error={patients.error} />
           {patient ? (
             <Thread
-              key={`${patient}:${conversation}`}
+              key={`${patient}:${conversation}:${threadVersion}`}
               patient={patient}
               initial={conversation}
             />

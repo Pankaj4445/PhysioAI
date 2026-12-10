@@ -4,6 +4,6 @@ COPY . .
 RUN npm ci && npm run build && rm -rf node_modules
 
 FROM nginxinc/nginx-unprivileged:stable-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=builder /app/dist /usr/share/nginx/html
+COPY --chmod=644 nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder --chown=101:101 /app/dist /usr/share/nginx/html
 EXPOSE 8080

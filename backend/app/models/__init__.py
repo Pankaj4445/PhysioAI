@@ -88,6 +88,8 @@ class Appointment(Record, Base):
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(14), default="PENDING")
     mode: Mapped[str] = mapped_column(String(12))
+    proposed_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    proposal_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
 
 
 class Exercise(Record, Base):
@@ -188,8 +190,28 @@ class AppointmentNotice(Record, Base):
     __tablename__ = "appointment_notices"
 
     recipient: Mapped[str] = mapped_column(String(254))
+    invoice_id: Mapped[UUID | None] = mapped_column(ForeignKey("invoices.id"))
     next_attempt: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )
     attempts: Mapped[int] = mapped_column(default=0)
     finished: Mapped[bool] = mapped_column(default=False)
+
+
+class Notification(Record, Base):
+    __tablename__ = "notifications"
+
+    recipient_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(150))
+    destination: Mapped[str] = mapped_column(String(180))
+    read: Mapped[bool] = mapped_column(default=False)
+
+
+class Invoice(Record, Base):
+    __tablename__ = "invoices"
+
+    doctor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    patient_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    description: Mapped[str] = mapped_column(String(500))
+    currency: Mapped[str] = mapped_column(String(3))
+    amount_minor: Mapped[int]

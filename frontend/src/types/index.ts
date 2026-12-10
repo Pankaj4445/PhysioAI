@@ -18,6 +18,9 @@ export type Doctor = {
   };
 };
 export type Appointment = {
+  created_at: string;
+  proposed_start: string | null;
+  proposal_by: string | null;
   id: string;
   doctor_id: string;
   patient_id: string;
@@ -27,8 +30,14 @@ export type Appointment = {
   mode: "IN_PERSON" | "TELE_REHAB";
   participant: string | null;
 };
-export type Exercise = { id: string; name: string; instructions: string };
+export type Exercise = {
+  id: string;
+  name: string;
+  instructions: string;
+  has_video: boolean;
+};
 export type Video = {
+  media_path?: string;
   id: string;
   status: "QUEUED" | "PROCESSING" | "COMPLETED" | "FAILED";
   metadata: { description: string } | null;

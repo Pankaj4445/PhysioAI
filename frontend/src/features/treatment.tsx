@@ -120,11 +120,13 @@ export function Treatment({
                     <VideoPlayer video={item.video} />
                   )}
                   {doctor && (
-                    <VideoForm
-                      patientId={patientId}
-                      planId={plan.id}
-                      exerciseId={item.exercise_id}
-                      video={item.video}
+                    <ExerciseUpload
+                      exercise={{
+                        id: item.exercise_id,
+                        name: item.name,
+                        instructions: item.instructions,
+                        has_video: Boolean(item.video?.media_path),
+                      }}
                     />
                   )}
                 </li>
@@ -142,7 +144,7 @@ function VideoPlayer({ video }: { video: Video }) {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
-        <button className="button outline">
+        <button type="button" className="button outline">
           <PlayCircle size={17} /> Play exercise video
         </button>
       </Dialog.Trigger>
@@ -154,7 +156,9 @@ function VideoPlayer({ video }: { video: Video }) {
             {video.metadata?.description ??
               "Follow your physiotherapist’s written instructions."}
           </Dialog.Description>
-          {open && <Media id={video.id} />}
+          {open && (
+            <Media path={video.media_path ?? `/videos/${video.id}/media`} />
+          )}
           <Dialog.Close asChild>
             <button className="button outline">Close</button>
           </Dialog.Close>
@@ -164,13 +168,13 @@ function VideoPlayer({ video }: { video: Video }) {
   );
 }
 
-function Media({ id }: { id: string }) {
+function Media({ path }: { path: string }) {
   const [url, setUrl] = useState("");
   const [error, setError] = useState<unknown>();
   useEffect(() => {
     const controller = new AbortController();
     let objectUrl = "";
-    void apiResponse(`/videos/${id}/media`, { signal: controller.signal })
+    void apiResponse(path, { signal: controller.signal })
       .then((response) => response.blob())
       .then((blob) => {
         if (!controller.signal.aborted) {
@@ -185,7 +189,7 @@ function Media({ id }: { id: string }) {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [id]);
+  }, [path]);
   return url ? (
     <video controls playsInline src={url} aria-label="Exercise video" />
   ) : (
@@ -193,61 +197,74 @@ function Media({ id }: { id: string }) {
   );
 }
 
-function VideoForm({
-  patientId,
-  planId,
-  exerciseId,
-  video,
+function ExerciseUpload({
+  exercise,
+  preview = false,
 }: {
-  patientId: string;
-  planId: string;
-  exerciseId: string;
-  video: Video | null;
+  exercise: Exercise;
+  preview?: boolean;
 }) {
-  const action = useAction<Video>();
+  const action = useAction<Exercise>();
+  const [file, setFile] = useState<File>();
   return (
     <div className="stack">
-      {video && (
-        <div>
-          <Status value={video.status} />
-        </div>
-      )}
-      {video?.status !== "QUEUED" && video?.status !== "PROCESSING" && (
-        <details>
-          <summary>Generate exercise video</summary>
-          <form
-            className="stack spaced"
-            onSubmit={(event) => {
-              const data = form(event);
-              void action.run(async () => {
-                const result = await api<Video>(
-                  `/treatments/${planId}/videos`,
-                  json("POST", {
-                    exercise_id: exerciseId,
-                    prompt: text(data, "prompt"),
-                  }),
-                );
-                await queries.invalidateQueries({
-                  queryKey: ["plans", patientId],
-                });
-                return result;
-              }, "Video job queued.");
-            }}
-          >
-            <Field label="Visual directions (omit identifying details)">
-              <input
-                name="prompt"
-                maxLength={500}
-                placeholder="For example, side view and slow motion"
-              />
-            </Field>
-            <button className="button outline fit" disabled={action.busy}>
-              Generate video
-            </button>
-          </form>
-        </details>
-      )}
+      <Field
+        label={
+          exercise.has_video
+            ? `Replace video for ${exercise.name}`
+            : `MP4 video for ${exercise.name}`
+        }
+      >
+        <input
+          name="video"
+          type="file"
+          accept="video/mp4,.mp4"
+          onChange={(event) => setFile(event.target.files?.[0])}
+        />
+      </Field>
       <Feedback error={action.error} success={action.success} />
+      {preview && exercise.has_video && (
+        <VideoPlayer
+          video={{
+            id: exercise.id,
+            status: "COMPLETED",
+            metadata: null,
+            media_path: `/exercises/${exercise.id}/video`,
+          }}
+        />
+      )}
+      <button
+        type="button"
+        className="button outline fit"
+        disabled={action.busy || !file}
+        onClick={() => {
+          if (!file) return;
+          void action.run(async () => {
+            if (file.size > 80 * 1024 * 1024)
+              throw new Error("Video exceeds 80 MB");
+            const saved = await api<Exercise>(
+              `/exercises/${exercise.id}/video`,
+              {
+                method: "PUT",
+                body: file,
+                headers: { "Content-Type": "video/mp4" },
+              },
+            );
+            setFile(undefined);
+            await Promise.all([
+              queries.invalidateQueries({ queryKey: ["exercises"] }),
+              queries.invalidateQueries({ queryKey: ["plans"] }),
+            ]);
+            return saved;
+          }, "Exercise video saved.");
+        }}
+      >
+        {action.busy
+          ? "Uploading…"
+          : exercise.has_video
+            ? "Replace video"
+            : "Upload video"}
+      </button>
     </div>
   );
 }
@@ -500,10 +517,22 @@ function PlanBuilder({
                   {library.data?.map((row) => (
                     <option key={row.id} value={row.id}>
                       {row.name}
+                      {!row.has_video && " · video required"}
                     </option>
                   ))}
                 </select>
               </Field>
+              {library.data?.find((row) => row.id === item.exercise_id) && (
+                <div className="exercise-video-field">
+                  <ExerciseUpload
+                    key={item.exercise_id}
+                    preview
+                    exercise={library.data.find(
+                      (row) => row.id === item.exercise_id,
+                    )!}
+                  />
+                </div>
+              )}
               {(
                 [
                   ["sets", "Sets", 1, 20],
@@ -575,7 +604,14 @@ function PlanBuilder({
             </button>
             <button
               className="button primary"
-              disabled={save.busy || !library.data?.length}
+              disabled={
+                save.busy ||
+                exercises.some(
+                  (item) =>
+                    !library.data?.find((row) => row.id === item.exercise_id)
+                      ?.has_video,
+                )
+              }
             >
               Approve & assign plan
             </button>

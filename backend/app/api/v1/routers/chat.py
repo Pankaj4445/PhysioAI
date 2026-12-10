@@ -131,6 +131,24 @@ def reply(row, actor, patient, data, db):
             if RED_FLAGS.search(data.message):
                 answer = ESCALATION + "\n\n" + DISCLAIMER
                 yield event("delta", {"text": answer, "urgent": True})
+            elif data.message.lower().strip(" ?.!") in {
+                "help",
+                "chatbot help",
+                "what can you do",
+                "show help",
+                "help me",
+            }:
+                options = (
+                    "• Summarize a patient’s assigned treatment plan.\n"
+                    "• Review recent recovery trends.\n"
+                    "• Find rehabilitation guidance and sources."
+                    if actor.role == "DOCTOR"
+                    else "• Explain an exercise prescribed by your physiotherapist.\n"
+                    "• Summarize your treatment plan.\n"
+                    "• Review your recorded recovery progress."
+                )
+                answer = f"I can help you with these topics:\n{options}\n\n{DISCLAIMER}"
+                yield event("delta", {"text": answer})
             else:
                 async with asyncio.timeout(generation_timeout()):
                     system, refs = await ClinicalContext(db).build(actor, patient, data.message)

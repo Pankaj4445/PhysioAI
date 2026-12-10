@@ -12,7 +12,7 @@ docker compose up --build -d
 docker compose exec backend python -m scripts.ingest_knowledge
 ```
 
-Open [PhysioAI](http://localhost:3000) or [the API schema](http://localhost:3000/api/openapi.json). The Compose stack uses Nginx, FastAPI, an ARQ worker, PostgreSQL 16 with pgvector, and Redis. Alembic runs before the API and worker start. PostgreSQL, Redis, and generated video files use named volumes.
+Open [PhysioAI](http://localhost:3000) or [the API schema](http://localhost:3000/api/openapi.json). The Compose stack uses Nginx, FastAPI, an ARQ worker, PostgreSQL 16 with pgvector, and Redis. Alembic runs before the API and worker start. PostgreSQL, Redis, exercise videos, and profile photos use named volumes.
 
 The database migration adds twelve shared exercises to the clinician’s library, including for existing accounts. Register a doctor and a patient, or create two synthetic accounts:
 
@@ -24,10 +24,14 @@ The seed command prints the password for newly created accounts. Existing accoun
 
 1. Sign in as a doctor. Enter a specialization, registration number, clinic, and weekly availability in **Profile**. Availability, blocked dates, and appointment times use UTC.
 2. Sign in as a patient and request an available appointment. The doctor confirms it to establish the care relationship. Pending visits appear in the appointments list. Tele-rehab is an appointment type and uses the clinic’s own meeting arrangements.
-3. Open the patient from the doctor’s directory. Select or add exercises, review an AI suggestion if desired, and approve the plan. Assigning a new plan archives the prior active plan for that doctor and patient. Historical plans remain readable.
-4. Request a video from a prescribed exercise. The worker picks up queued requests within approximately 15 seconds. The default provider serves a local MP4 demonstration with playback metadata. No external credentials are required.
-5. As the patient, open the plan, log exercises and symptoms, and try the Physio chatbot. The doctor can review progress and high pain reports. Use synthetic information in shared development environments.
+3. Open the patient from the doctor’s directory. Select or add exercises, review an AI suggestion if desired, and upload an MP4 for each selected exercise before approving the plan. Assigning a new plan archives the prior active plan for that doctor and patient. Historical plans remain readable.
+4. Upload or replace exercise videos from the treatment plan builder or an existing plan. The app stores each doctor’s MP4s under `MEDIA_DIR/exercise-videos`, with one file per doctor and exercise. Replacements apply to that doctor’s past and current plans using the exercise. Existing completed legacy videos remain playable. Use MP4 files up to 80 MB.
+5. Use the chat icon in the bottom-right corner from either portal. Click **What can you do?** or type **help** to see available topics. Patients can log exercises and symptoms, and doctors can review progress and high pain reports. Use synthetic information in shared development environments.
 6. As a doctor, open **Clinical knowledge** at `/doctor/knowledge-entry`. Save a de-identified condition, protocol, case, or rule. The entry and its index update together, and the page shows when indexing has completed. Editing replaces its indexed text. Archiving removes its chunks from retrieval.
+
+7. Add a contact number and profile photo on **Profile**, and add the clinic address as a doctor. Patients can see assigned doctors under **Care team**. Doctors can see assigned patients’ contact details in their patient profiles.
+8. When either participant proposes a new time, the original appointment stays in place until the other participant accepts. Proposed times are checked again at acceptance. Both portals show when the appointment was requested.
+9. Issue an invoice from the doctor’s **Invoices** page. The patient sees it in the app, and the worker queues an email with the invoice reference and amount if email is selected and SMTP is configured. The notification bell shows unread appointment, treatment plan, and invoice updates.
 
 To stop the services while retaining data, use `docker compose down`.
 
@@ -37,7 +41,7 @@ To stop the services while retaining data, use `docker compose down`.
 - Argon2 protects passwords. Short-lived JWTs are held in memory by the browser. A same-site, HTTP-only cookie carries the rotating refresh token. PostgreSQL stores refresh digests, and Redis supports rate limiting and revocation.
 - Appointment updates lock the doctor and appointment rows in a consistent order. PostgreSQL exclusion constraints reject overlapping active bookings for either participant. Appointment confirmation grants access to the patient record, and the clinical API scopes reads and writes to the established care relationship.
 - Hybrid retrieval combines vector cosine search, PostgreSQL full-text and trigram candidates, and reciprocal rank fusion. External LLM mode reranks the top candidates using the selected model. Mock mode uses a deterministic token-overlap reranker. Search supports category, region, and severity filters. Doctor-authored chunks are scoped to their author and the author’s assigned patients.
-- ARQ handles video and optional appointment email delivery. PostgreSQL tracks video status and provides a durable queue for SMTP notifications. The video worker reconciles unqueued jobs and marks stalled jobs as failed. Appointment emails omit clinical details.
+- ARQ delivers optional appointment and invoice emails from a durable PostgreSQL queue. Uploaded videos and photos are served through access-controlled routes.
 - The React application uses Vite, TypeScript, Tailwind CSS, Radix Dialog, TanStack Query, Zustand, React Router, Recharts, and Lucide icons.
 
 ## Knowledge ingestion
@@ -60,7 +64,6 @@ The operator-only command accepts HTTP(S) HTML and PDFs, local PDFs, Markdown, t
 | --- | --- |
 | `AI_PROVIDER` | `mock`, `openai`, `gemini`, `anthropic`, or `ollama`. Set `AI_MODEL` to a compatible streaming chat model. Hosted providers use `AI_API_KEY`. Set `OLLAMA_URL` to the internal Ollama endpoint. Ollama requests omit the hosted-provider key. |
 | `EMBEDDING_PROVIDER` | `mock` uses deterministic local feature hashing. `openai` uses 384-dimensional embeddings and requires `EMBEDDING_API_KEY`. |
-| `REPLICATE_API_KEY` and `REPLICATE_MODEL_VERSION` | Together they enable a Replicate model version that accepts a text `prompt` and returns an MP4 URL or a list of URLs. Omit both to use the bundled demonstration. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Optional SMTP over TLS. Set `SMTP_USERNAME` and `SMTP_PASSWORD` when authentication is required. The worker retries failed notifications with backoff. Delivery is at least once. |
 
 Local Ollama generates the final response in one model call. Hybrid retrieval still supplies citations and reranks locally by token overlap. Set `OLLAMA_NUM_THREAD` to limit generation threads (default 4) or `OLLAMA_TIMEOUT_SECONDS` to adjust the local request budget (default 120 seconds).
@@ -100,10 +103,10 @@ uv run ruff check .
 uv run ruff format --check .
 uv run mypy app
 uv run pytest -q
-PHYSIO_TEST_URL=http://127.0.0.1:8002 PHYSIO_TEST_WORKER=1 uv run pytest -q
+PHYSIO_TEST_URL=http://127.0.0.1:8002 uv run pytest -q
 ```
 
-The live test creates synthetic users and exercises using the running API. It checks competing bookings, cross-doctor and cross-patient access, plan and progress records, knowledge edits and archival, clinical citations, chat history, symptom escalation, video authorization and byte ranges, and refresh rotation. Run against a disposable database with mock providers. Omit `PHYSIO_TEST_WORKER` to run the workflow without waiting for video generation.
+The live test creates synthetic users and exercises using the running API. It checks competing bookings, cross-doctor and cross-patient access, plan and progress records, knowledge edits and archival, clinical citations, chat history, symptom escalation, video upload, replacement, authorization and byte ranges, reschedule approval, contact data visibility, invoices, notifications, and refresh rotation. Run against a disposable database with mock providers.
 
 ```sh
 cd frontend

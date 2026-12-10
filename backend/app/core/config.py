@@ -25,8 +25,6 @@ class Settings(BaseSettings):
     ollama_timeout_seconds: int = Field(default=120, ge=30, le=150)
     embedding_provider: Literal["mock", "openai"] = "mock"
     embedding_api_key: str = ""
-    replicate_api_key: str = ""
-    replicate_model_version: str = ""
     media_dir: str = "/media"
     smtp_host: str = ""
     smtp_port: int = 465

@@ -784,3 +784,102 @@ summary {
     scroll-behavior: auto !important;
   }
 }
+
+.workspace-tools {
+  display: flex;
+  justify-content: flex-end;
+}
+.notification-bell {
+  position: relative;
+}
+.unread-dot,
+.unread-marker {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ba2d37;
+  display: inline-block;
+}
+.unread-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  border: 1px solid white;
+}
+.notice-link {
+  font-weight: 700;
+  text-decoration: underline;
+}
+.contact-photo {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+}
+.contact-placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--primary);
+  background: var(--mint);
+}
+.invoice-reference {
+  font-size: 0.8rem;
+}
+.exercise-video-field {
+  grid-column: 1 / -1;
+}
+.chat-launcher {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 10;
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--primary);
+  color: white;
+  box-shadow: 0 4px 18px #102b2460;
+}
+.chat-popup {
+  position: fixed;
+  z-index: 21;
+  inset: auto max(1rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom)) auto;
+  width: min(440px, calc(100vw - 2rem));
+  max-height: min(720px, calc(100dvh - 2rem));
+  padding: 0.85rem;
+  overflow: auto;
+  background: #f9fbf7;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  box-shadow: 0 12px 36px #12272250;
+}
+.chat-popup-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 750;
+  padding-left: 0.35rem;
+}
+.chat-compact {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.chat-history {
+  padding: 0.45rem;
+}
+.chat-history .chat-list {
+  max-height: 150px;
+  overflow: auto;
+}
+.help-topics {
+  list-style: disc;
+  padding-left: 1.15rem;
+}
+.workspace {
+  padding-bottom: 5.25rem;
+}

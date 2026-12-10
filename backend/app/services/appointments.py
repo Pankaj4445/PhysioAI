@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.models import Appointment, AppointmentNotice, Assignment, User
 from app.repositories.base import AppointmentRepository
 from app.schemas import AppointmentChange, Booking
+from app.services.notifications import notify
 
 ACTIVE = ("PENDING", "CONFIRMED")
 TRANSITIONS = {
@@ -83,7 +84,8 @@ class AppointmentService:
                     return end
         raise HTTPException(422, "Choose a future slot within the next 90 days")
 
-    async def commit(self, recipient_id: UUID):
+    async def commit(self, recipient_id: UUID, role: str, title: str):
+        notify(self.db, recipient_id, title, f"/{role.lower()}/appointments")
         if settings().smtp_host:
             with self.db.no_autoflush:
                 recipient = await self.db.get(User, recipient_id)
@@ -111,10 +113,14 @@ class AppointmentService:
             mode=data.mode,
         )
         self.db.add(appointment)
-        await self.commit(doctor.id if actor.role == "PATIENT" else patient.id)
+        await self.commit(
+            doctor.id if actor.role == "PATIENT" else patient.id,
+            "DOCTOR" if actor.role == "PATIENT" else "PATIENT",
+            "A new appointment was requested",
+        )
         return appointment
 
-    async def update(self, actor: User, key: UUID, data: AppointmentChange):
+    async def locked_appointment(self, actor: User, key: UUID):
         repository = AppointmentRepository(self.db)
         existing = await repository.get(key)
         if existing is None or actor.id not in (existing.doctor_id, existing.patient_id):
@@ -123,31 +129,83 @@ class AppointmentService:
         appointment = await repository.for_update(key)
         if appointment is None:
             raise HTTPException(404, "Appointment not found")
+        return doctor, appointment
+
+    async def notify_other(self, appointment: Appointment, actor: User, title: str):
+        if actor.role == "PATIENT":
+            await self.commit(appointment.doctor_id, "DOCTOR", title)
+        else:
+            await self.commit(appointment.patient_id, "PATIENT", title)
+
+    async def assign_patient(self, appointment: Appointment):
+        # Do not flush the new appointment time outside the conflict handler.
+        with self.db.no_autoflush:
+            await self.db.execute(
+                insert(Assignment)
+                .values(doctor_id=appointment.doctor_id, patient_id=appointment.patient_id)
+                .on_conflict_do_nothing()
+            )
+
+    async def update(self, actor: User, key: UUID, data: AppointmentChange):
+        doctor, appointment = await self.locked_appointment(actor, key)
         if data.status not in TRANSITIONS.get(appointment.status, set()):
             raise HTTPException(409, "Appointment cannot move to that status")
         if actor.role == "PATIENT" and data.status not in ("CANCELLED", "RESCHEDULED"):
             raise HTTPException(403, "Only the doctor can set that status")
-        appointment.status = data.status
-        if data.status == "CONFIRMED":
-            await self.db.execute(
-                insert(Assignment)
-                .values(
-                    doctor_id=appointment.doctor_id,
-                    patient_id=appointment.patient_id,
-                )
-                .on_conflict_do_nothing()
-            )
         if data.status == "RESCHEDULED":
-            if data.starts_at is None:
-                raise HTTPException(422, "Select a replacement slot")
-            await self.db.flush()
-            appointment = Appointment(
-                doctor_id=doctor.id,
-                patient_id=appointment.patient_id,
-                starts_at=data.starts_at,
-                ends_at=self.end_time(doctor, data.starts_at),
-                mode=appointment.mode,
+            if data.starts_at is None or data.starts_at == appointment.starts_at:
+                raise HTTPException(422, "Select a different replacement slot")
+            if appointment.proposal_by is not None:
+                raise HTTPException(409, "A reschedule request is already pending")
+            ends_at = self.end_time(doctor, data.starts_at)
+            conflict = await self.db.scalar(
+                select(Appointment.id)
+                .where(
+                    Appointment.id != appointment.id,
+                    Appointment.doctor_id == doctor.id,
+                    Appointment.status.in_(ACTIVE),
+                    Appointment.starts_at < ends_at,
+                    Appointment.ends_at > data.starts_at,
+                )
+                .limit(1)
             )
-            self.db.add(appointment)
-        await self.commit(doctor.id if actor.role == "PATIENT" else appointment.patient_id)
+            if conflict:
+                raise HTTPException(409, "This time overlaps an existing appointment")
+            appointment.proposed_start = data.starts_at
+            appointment.proposal_by = actor.id
+            await self.notify_other(appointment, actor, "An appointment reschedule was requested")
+            return appointment
+        if data.status == "CONFIRMED":
+            if appointment.proposal_by is not None:
+                raise HTTPException(409, "Resolve the reschedule request before confirming")
+            await self.assign_patient(appointment)
+        appointment.status = data.status
+        appointment.proposed_start = None
+        appointment.proposal_by = None
+        await self.notify_other(appointment, actor, f"An appointment was {data.status.lower()}")
+        return appointment
+
+    async def decide(self, actor: User, key: UUID, accept: bool):
+        doctor, appointment = await self.locked_appointment(actor, key)
+        if (
+            appointment.status not in ACTIVE
+            or appointment.proposed_start is None
+            or appointment.proposal_by is None
+        ):
+            raise HTTPException(409, "There is no active reschedule request")
+        if appointment.proposal_by == actor.id:
+            raise HTTPException(403, "Only the other participant can respond to this request")
+        if accept:
+            ends_at = self.end_time(doctor, appointment.proposed_start)
+            appointment.starts_at = appointment.proposed_start
+            appointment.ends_at = ends_at
+            appointment.status = "CONFIRMED"
+            await self.assign_patient(appointment)
+        appointment.proposed_start = None
+        appointment.proposal_by = None
+        await self.notify_other(
+            appointment,
+            actor,
+            "A reschedule request was accepted" if accept else "A reschedule request was declined",
+        )
         return appointment

@@ -54,6 +54,8 @@ class Window(DTO):
 
 
 class DoctorProfile(DTO):
+    phone: str = Field(default="", max_length=40)
+    address: str = Field(default="", max_length=500)
     specialization: Short
     license_number: Short
     clinic: Short
@@ -64,6 +66,7 @@ class DoctorProfile(DTO):
 
 
 class PatientProfile(DTO):
+    phone: str = Field(default="", max_length=40)
     date_of_birth: date | None = None
     demographics: Long = ""
     primary_complaint: Long = ""
@@ -112,11 +115,6 @@ class Plan(DTO):
         return self
 
 
-class VideoRequest(DTO):
-    exercise_id: UUID
-    prompt: Annotated[str, Field(max_length=500)] = ""
-
-
 class ProgressInput(DTO):
     day: date
     completed_exercises: set[UUID] = Field(default_factory=set, max_length=40)
@@ -148,3 +146,15 @@ class SuggestInput(DTO):
     symptoms: Annotated[str, Field(min_length=1, max_length=3000)]
     region: Short | None = None
     severity: Literal["LOW", "MODERATE", "HIGH"] | None = None
+
+
+class RescheduleDecision(DTO):
+    accept: bool
+
+
+class InvoiceCreate(DTO):
+    patient_id: UUID
+    description: str = Field(min_length=1, max_length=500)
+    currency: Literal["INR", "USD", "EUR", "GBP", "CAD", "AUD"]
+    amount_minor: int = Field(gt=0, le=999999999)
+    email_patient: bool = True

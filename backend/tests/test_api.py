@@ -99,23 +99,34 @@ async def test_clinical_workflow():
         )
         assert exercise.status_code == 201, exercise.text
         exercise_id = exercise.json()["id"]
-        plan = await doctor.post(
-            target + "/treatments",
-            json={
-                "diagnosis": "Synthetic knee case",
-                "goals": "Measure mobility",
-                "weeks": 4,
-                "exercises": [
-                    {
-                        "exercise_id": exercise_id,
-                        "sets": 2,
-                        "reps": 8,
-                        "frequency": "Three times weekly",
-                        "difficulty": "GENTLE",
-                    }
-                ],
-            },
-        )
+        prescription = {
+            "diagnosis": "Synthetic knee case",
+            "goals": "Measure mobility",
+            "weeks": 4,
+            "exercises": [
+                {
+                    "exercise_id": exercise_id,
+                    "sets": 2,
+                    "reps": 8,
+                    "frequency": "Three times weekly",
+                    "difficulty": "GENTLE",
+                }
+            ],
+        }
+        media_upload = f"/api/v1/exercises/{exercise_id}/video"
+        video_headers = {"Content-Type": "video/mp4"}
+        first_video = b"\x00\x00\x00\x18ftypisom" + b"first video"
+        assert (await doctor.post(target + "/treatments", json=prescription)).status_code == 422
+        assert (
+            await patient.put(media_upload, content=first_video, headers=video_headers)
+        ).status_code == 403
+        assert (
+            await outsider.put(media_upload, content=first_video, headers=video_headers)
+        ).status_code == 404
+        upload = await doctor.put(media_upload, content=first_video, headers=video_headers)
+        assert upload.status_code == 200, upload.text
+        assert upload.json()["has_video"]
+        plan = await doctor.post(target + "/treatments", json=prescription)
         assert plan.status_code == 201, plan.text
         patient_plans = await patient.get(target + "/treatments")
         assert patient_plans.json()[0]["exercises"][0]["name"] == "Knee extension"
@@ -175,21 +186,83 @@ async def test_clinical_workflow():
         )
         assert entry_id not in {citation["entry_id"] for citation in suggested.json()["citations"]}
 
-        video = await doctor.post(
-            f"/api/v1/treatments/{plan.json()['id']}/videos", json={"exercise_id": exercise_id}
+        media = f"/api/v1/treatments/{plan.json()['id']}/exercises/{exercise_id}/video"
+        assert (await patient.get(media)).content == first_video
+        assert (await other_patient.get(media)).status_code == 404
+        assert (
+            await doctor.put(media_upload, content=b"invalid", headers=video_headers)
+        ).status_code == 422
+        assert (await patient.get(media)).content == first_video
+        replacement = first_video + b"replacement"
+        assert (
+            await doctor.put(media_upload, content=replacement, headers=video_headers)
+        ).status_code == 200
+        saved = await patient.get(media, headers={"Range": "bytes=0-11"})
+        assert saved.status_code == 206 and saved.content == replacement[:12]
+        assert (await patient.get(media)).content == replacement
+
+        original = (await doctor.get("/api/v1/appointments")).json()[0]
+        new_slot = (slot + timedelta(minutes=30)).isoformat()
+        proposed = await doctor.patch(
+            f"/api/v1/appointments/{appointment_id}",
+            json={"status": "RESCHEDULED", "starts_at": new_slot},
         )
-        assert video.status_code == 202, video.text
-        job_id = video.json()["id"]
-        if os.getenv("PHYSIO_TEST_WORKER"):
-            for _ in range(25):
-                media = await patient.get(
-                    f"/api/v1/videos/{job_id}/media", headers={"Range": "bytes=0-63"}
-                )
-                if media.status_code == 206:
-                    break
-                await asyncio.sleep(1)
-            assert media.status_code == 206 and b"ftyp" in media.content, media.text
-            assert (await other_patient.get(f"/api/v1/videos/{job_id}/media")).status_code == 404
+        assert proposed.status_code == 200, proposed.text
+        assert proposed.json()["starts_at"] == original["starts_at"]
+        assert proposed.json()["created_at"] == original["created_at"]
+        assert proposed.json()["proposal_by"] == clinician["id"]
+        decision = f"/api/v1/appointments/{appointment_id}/reschedule-decision"
+        assert (await doctor.post(decision, json={"accept": True})).status_code == 403
+        assert (await other_patient.post(decision, json={"accept": True})).status_code == 404
+        accepted = await patient.post(decision, json={"accept": True})
+        assert accepted.status_code == 200, accepted.text
+        assert datetime.fromisoformat(accepted.json()["starts_at"]) == datetime.fromisoformat(
+            new_slot
+        )
+        assert accepted.json()["proposed_start"] is None
+        assert accepted.json()["status"] == "CONFIRMED"
+
+        assert (
+            await patient.put("/api/v1/patients/profile", json={"phone": "+1 555 0100"})
+        ).status_code == 200
+        assert (await doctor.get(target)).json()["profile"]["phone"] == "+1 555 0100"
+        team = await patient.get("/api/v1/patients/me/care-team")
+        assert team.status_code == 200 and team.json()[0]["id"] == clinician["id"]
+        photo = b"\x89PNG\r\n\x1a\n" + bytes(20)
+        assert (
+            await doctor.put(
+                "/api/v1/profile/photo", content=photo, headers={"Content-Type": "image/png"}
+            )
+        ).status_code == 204
+        assert (await patient.get(f"/api/v1/profiles/{clinician['id']}/photo")).content == photo
+        assert (
+            await other_patient.get(f"/api/v1/profiles/{clinician['id']}/photo")
+        ).status_code == 404
+
+        invoice_data = {
+            "patient_id": person["id"],
+            "description": "Consultation",
+            "currency": "INR",
+            "amount_minor": 150000,
+            "email_patient": False,
+        }
+        assert (await outsider.post("/api/v1/invoices", json=invoice_data)).status_code == 404
+        invoice = await doctor.post("/api/v1/invoices", json=invoice_data)
+        assert invoice.status_code == 201, invoice.text
+        assert (await patient.get("/api/v1/invoices")).json()[0]["id"] == invoice.json()["id"]
+        assert (await other_patient.get("/api/v1/invoices")).json() == []
+        notices = (await patient.get("/api/v1/notifications")).json()
+        assert notices["unread"] >= 3
+        assert any(row["destination"] == "/patient/invoices" for row in notices["items"])
+        notification_id = notices["items"][0]["id"]
+        assert (
+            await other_patient.patch(f"/api/v1/notifications/{notification_id}/read")
+        ).status_code == 404
+        assert (await patient.patch("/api/v1/notifications/read")).status_code == 204
+        assert (await patient.get("/api/v1/notifications")).json()["unread"] == 0
+
+        help_reply = await patient.post(f"/api/v1/chat/{chat_id}", json={"message": "help"})
+        assert "Summarize your treatment plan" in help_reply.text
 
         old_access = patient.headers["Authorization"]
         old_refresh = patient.cookies["physio_refresh"]

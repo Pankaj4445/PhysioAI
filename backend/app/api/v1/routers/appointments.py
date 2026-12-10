@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.api.v1.dependencies import DB, Actor
 from app.models import Appointment, User
-from app.schemas import AppointmentChange, Booking
+from app.schemas import AppointmentChange, Booking, RescheduleDecision
 from app.services.appointments import AppointmentService
 
 router = APIRouter(tags=["Appointments"])
@@ -15,6 +15,9 @@ router = APIRouter(tags=["Appointments"])
 def view(item: Appointment, name: str | None = None):
     return {
         "id": item.id,
+        "created_at": item.created_at,
+        "proposed_start": item.proposed_start,
+        "proposal_by": item.proposal_by,
         "doctor_id": item.doctor_id,
         "patient_id": item.patient_id,
         "starts_at": item.starts_at,
@@ -54,3 +57,8 @@ async def book(data: Booking, actor: Actor, db: DB):
 @router.patch("/appointments/{appointment_id}")
 async def update(appointment_id: UUID, data: AppointmentChange, actor: Actor, db: DB):
     return view(await AppointmentService(db).update(actor, appointment_id, data))
+
+
+@router.post("/appointments/{appointment_id}/reschedule-decision")
+async def decide(appointment_id: UUID, data: RescheduleDecision, actor: Actor, db: DB):
+    return view(await AppointmentService(db).decide(actor, appointment_id, data.accept))

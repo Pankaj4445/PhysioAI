@@ -7,7 +7,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  MessageCircle,
+  ReceiptText,
   UserRound,
   UsersRound,
   X,
@@ -24,7 +24,9 @@ import {
 import { api, refresh, signOut } from "./api/client";
 import { Brand, Feedback, State, useAction } from "./components/ui";
 import { Appointments } from "./features/appointments";
-import { Chat } from "./features/chat";
+import { Chat, ChatPopup } from "./features/chat";
+import { CareTeam } from "./features/contacts";
+import { Invoices, NotificationBell } from "./features/inbox";
 import {
   DoctorDashboard,
   PatientDashboard,
@@ -70,8 +72,9 @@ function Portal({ role }: { role: "DOCTOR" | "PATIENT" }) {
       : ([
           ["treatment", "Treatment plan", ClipboardList],
           ["progress", "Progress", Activity],
+          ["care-team", "Care team", UsersRound],
         ] as const)),
-    ["chat", doctor ? "Clinical AI copilot" : "Physio chatbot", MessageCircle],
+    ["invoices", "Invoices", ReceiptText],
     ["profile", "Profile", UserRound],
   ] as const;
   return (
@@ -121,8 +124,12 @@ function Portal({ role }: { role: "DOCTOR" | "PATIENT" }) {
         <Feedback error={action.error} />
       </aside>
       <main className="workspace" id="workspace">
+        <div className="workspace-tools">
+          <NotificationBell />
+        </div>
         <Outlet />
       </main>
+      <ChatPopup user={user} />
     </div>
   );
 }
@@ -170,6 +177,8 @@ export default function App() {
       <Route path="/register" element={<AuthPage key="register" register />} />
       <Route path="/portal" element={<GoToPortal />} />
       <Route path="/patient" element={<Portal role="PATIENT" />}>
+        <Route path="care-team" element={<CareTeam />} />
+        <Route path="invoices" element={<Invoices doctor={false} />} />
         <Route index element={user && <PatientDashboard user={user} />} />
         <Route path="appointments" element={<Appointments doctor={false} />} />
         <Route
@@ -190,6 +199,7 @@ export default function App() {
         />
       </Route>
       <Route path="/doctor" element={<Portal role="DOCTOR" />}>
+        <Route path="invoices" element={<Invoices doctor />} />
         <Route index element={user && <DoctorDashboard user={user} />} />
         <Route path="appointments" element={<Appointments doctor />} />
         <Route path="patients" element={<PatientDirectory />} />
