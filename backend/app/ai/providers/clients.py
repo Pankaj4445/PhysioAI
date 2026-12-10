@@ -69,8 +69,14 @@ class HTTPModel(BaseLLMProvider):
         import json
 
         config = settings()
-        key, model = config.ai_api_key, config.ai_model
-        headers = {"Authorization": f"Bearer {key}"} if key else {}
+        key, model = config.ai_api_key.strip(), config.ai_model
+        headers: dict[str, str] = {}
+        if config.ai_provider != "ollama":
+            if not key or not all(33 <= ord(character) <= 126 for character in key):
+                raise ValueError(
+                    "A valid AI_API_KEY is required for the selected hosted AI provider"
+                )
+            headers["Authorization"] = f"Bearer {key}"
         if config.ai_provider == "anthropic":
             endpoint = "https://api.anthropic.com/v1/messages"
             headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}

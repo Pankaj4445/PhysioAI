@@ -58,7 +58,7 @@ The operator-only command accepts HTTP(S) HTML and PDFs, local PDFs, Markdown, t
 
 | Variable | Options and behavior |
 | --- | --- |
-| `AI_PROVIDER` | `mock`, `openai`, `gemini`, `anthropic`, or `ollama`. Set `AI_MODEL` to a compatible streaming chat model. Hosted providers use `AI_API_KEY`. Set `OLLAMA_URL` to the internal Ollama endpoint. |
+| `AI_PROVIDER` | `mock`, `openai`, `gemini`, `anthropic`, or `ollama`. Set `AI_MODEL` to a compatible streaming chat model. Hosted providers use `AI_API_KEY`. Set `OLLAMA_URL` to the internal Ollama endpoint. Ollama requests omit the hosted-provider key. |
 | `EMBEDDING_PROVIDER` | `mock` uses deterministic local feature hashing. `openai` uses 384-dimensional embeddings and requires `EMBEDDING_API_KEY`. |
 | `REPLICATE_API_KEY` and `REPLICATE_MODEL_VERSION` | Together they enable a Replicate model version that accepts a text `prompt` and returns an MP4 URL or a list of URLs. Omit both to use the bundled demonstration. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Optional SMTP over TLS. Set `SMTP_USERNAME` and `SMTP_PASSWORD` when authentication is required. The worker retries failed notifications with backoff. Delivery is at least once. |
