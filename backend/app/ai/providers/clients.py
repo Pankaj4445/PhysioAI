@@ -70,7 +70,7 @@ class HTTPModel(BaseLLMProvider):
 
         config = settings()
         key, model = config.ai_api_key, config.ai_model
-        headers = {"Authorization": f"Bearer {key}"}
+        headers = {"Authorization": f"Bearer {key}"} if key else {}
         if config.ai_provider == "anthropic":
             endpoint = "https://api.anthropic.com/v1/messages"
             headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
