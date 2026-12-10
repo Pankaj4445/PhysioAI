@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     ai_api_key: str = ""
     ai_model: str = ""
     ollama_url: str = "http://localhost:11434"
+    ollama_num_thread: int = Field(default=4, ge=1, le=64)
+    ollama_timeout_seconds: int = Field(default=120, ge=30, le=150)
     embedding_provider: Literal["mock", "openai"] = "mock"
     embedding_api_key: str = ""
     replicate_api_key: str = ""

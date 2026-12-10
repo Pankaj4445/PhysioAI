@@ -1,4 +1,5 @@
 import hashlib
+import json
 import math
 import re
 from abc import ABC, abstractmethod
@@ -64,19 +65,44 @@ class OpenAIEmbedding(BaseEmbeddingProvider):
             ]
 
 
+class OllamaModel(BaseLLMProvider):
+    async def stream(self, system: str, messages: list[Turn]) -> AsyncIterator[str]:
+        config = settings()
+        payload = {
+            "model": config.ai_model,
+            "messages": [{"role": "system", "content": system}, *messages],
+            "options": {
+                "num_thread": config.ollama_num_thread,
+                "num_predict": 256 if "PLAN_DRAFT" in system else 384,
+            },
+            "stream": True,
+        }
+        timeout = httpx.Timeout(config.ollama_timeout_seconds, connect=5)
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream(
+                "POST", f"{config.ollama_url.rstrip('/')}/api/chat", json=payload
+            ) as response:
+                response.raise_for_status()
+                async for line in response.aiter_lines():
+                    if not line:
+                        continue
+                    event = json.loads(line)
+                    if event.get("error"):
+                        raise ValueError("Ollama reported a generation error")
+                    if part := event.get("message", {}).get("content"):
+                        yield part
+                    if event.get("done"):
+                        return
+                raise ValueError("Ollama stream ended before completion")
+
+
 class HTTPModel(BaseLLMProvider):
     async def stream(self, system: str, messages: list[Turn]) -> AsyncIterator[str]:
-        import json
-
         config = settings()
         key, model = config.ai_api_key.strip(), config.ai_model
-        headers: dict[str, str] = {}
-        if config.ai_provider != "ollama":
-            if not key or not all(33 <= ord(character) <= 126 for character in key):
-                raise ValueError(
-                    "A valid AI_API_KEY is required for the selected hosted AI provider"
-                )
-            headers["Authorization"] = f"Bearer {key}"
+        if not key or not all(33 <= ord(character) <= 126 for character in key):
+            raise ValueError("A valid AI_API_KEY is required for the selected hosted AI provider")
+        headers = {"Authorization": f"Bearer {key}"}
         if config.ai_provider == "anthropic":
             endpoint = "https://api.anthropic.com/v1/messages"
             headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
@@ -91,7 +117,6 @@ class HTTPModel(BaseLLMProvider):
             endpoint = {
                 "openai": "https://api.openai.com/v1",
                 "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
-                "ollama": config.ollama_url.rstrip("/") + "/v1",
             }[config.ai_provider] + "/chat/completions"
             payload = {
                 "model": model,
@@ -121,7 +146,17 @@ class HTTPModel(BaseLLMProvider):
 
 
 def llm() -> BaseLLMProvider:
-    return MockProvider() if settings().ai_provider == "mock" else HTTPModel()
+    provider = settings().ai_provider
+    if provider == "mock":
+        return MockProvider()
+    if provider == "ollama":
+        return OllamaModel()
+    return HTTPModel()
+
+
+def generation_timeout() -> int:
+    config = settings()
+    return config.ollama_timeout_seconds if config.ai_provider == "ollama" else 60
 
 
 def embedding() -> BaseEmbeddingProvider:

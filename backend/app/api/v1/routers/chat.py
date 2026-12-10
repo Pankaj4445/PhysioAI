@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from uuid import UUID
 
 import httpx
@@ -8,10 +9,12 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 
 from app.ai.chatbot.service import DISCLAIMER, ESCALATION, RED_FLAGS, ClinicalContext
-from app.ai.providers.clients import llm
+from app.ai.providers.clients import generation_timeout, llm
 from app.api.v1.dependencies import DB, Actor, Doctor, rate_limit, scoped_patient
 from app.models import Conversation, Message
 from app.schemas import ChatInput, SuggestInput
+
+logger = logging.getLogger("physio.ai")
 
 router = APIRouter(tags=["Clinical AI"])
 
@@ -31,9 +34,16 @@ async def suggest(patient_id: UUID, data: SuggestInput, actor: Doctor, db: DB, r
             actor, patient, data.symptoms, True, data.region, data.severity
         )
         answer = await asyncio.wait_for(
-            llm().complete(system, [{"role": "user", "content": data.symptoms}]), 60
+            llm().complete(system, [{"role": "user", "content": data.symptoms}]),
+            generation_timeout(),
         )
-    except (httpx.HTTPError, TimeoutError, ValueError) as error:
+    except (httpx.TimeoutException, TimeoutError) as error:
+        logger.warning("AI plan suggestion timed out (%s)", type(error).__name__)
+        raise HTTPException(
+            504, "AI plan generation timed out. Try a shorter symptom summary."
+        ) from error
+    except (httpx.HTTPError, ValueError) as error:
+        logger.warning("AI plan suggestion failed (%s)", type(error).__name__)
         raise HTTPException(502, "AI provider is unavailable") from error
     return {"draft": answer, "citations": refs, "disclaimer": DISCLAIMER, "urgent": False}
 
@@ -122,7 +132,7 @@ def reply(row, actor, patient, data, db):
                 answer = ESCALATION + "\n\n" + DISCLAIMER
                 yield event("delta", {"text": answer, "urgent": True})
             else:
-                async with asyncio.timeout(60):
+                async with asyncio.timeout(generation_timeout()):
                     system, refs = await ClinicalContext(db).build(actor, patient, data.message)
                     parts = []
                     async for part in llm().stream(system, turns):

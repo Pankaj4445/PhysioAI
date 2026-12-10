@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from uuid import UUID
 
+import httpx
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -159,7 +160,7 @@ class HybridRetriever:
 
     @staticmethod
     async def rerank(query: str, rows: list[dict]) -> list[dict]:
-        if settings().ai_provider != "mock" and rows:
+        if settings().ai_provider in {"openai", "gemini", "anthropic"} and rows:
             prompt = [
                 {"index": index, "excerpt": row["body"][:850]} for index, row in enumerate(rows)
             ]
@@ -183,7 +184,7 @@ class HybridRetriever:
                 ):
                     unique = list(dict.fromkeys([*indices, *range(len(rows))]))
                     return [rows[i] for i in unique[:5]]
-            except (ValueError, TimeoutError):
+            except (httpx.HTTPError, ValueError, TimeoutError):
                 pass
         query_terms = set(re.findall(r"\w+", query.casefold()))
 

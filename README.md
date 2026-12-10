@@ -14,7 +14,7 @@ docker compose exec backend python -m scripts.ingest_knowledge
 
 Open [PhysioAI](http://localhost:3000) or [the API schema](http://localhost:3000/api/openapi.json). The Compose stack uses Nginx, FastAPI, an ARQ worker, PostgreSQL 16 with pgvector, and Redis. Alembic runs before the API and worker start. PostgreSQL, Redis, and generated video files use named volumes.
 
-Register a doctor and a patient, or create two synthetic accounts and three example exercises:
+The database migration adds twelve shared exercises to the clinician’s library, including for existing accounts. Register a doctor and a patient, or create two synthetic accounts:
 
 ```sh
 docker compose exec backend python -m scripts.seed_demo_users
@@ -62,6 +62,8 @@ The operator-only command accepts HTTP(S) HTML and PDFs, local PDFs, Markdown, t
 | `EMBEDDING_PROVIDER` | `mock` uses deterministic local feature hashing. `openai` uses 384-dimensional embeddings and requires `EMBEDDING_API_KEY`. |
 | `REPLICATE_API_KEY` and `REPLICATE_MODEL_VERSION` | Together they enable a Replicate model version that accepts a text `prompt` and returns an MP4 URL or a list of URLs. Omit both to use the bundled demonstration. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Optional SMTP over TLS. Set `SMTP_USERNAME` and `SMTP_PASSWORD` when authentication is required. The worker retries failed notifications with backoff. Delivery is at least once. |
+
+Local Ollama generates the final response in one model call. Hybrid retrieval still supplies citations and reranks locally by token overlap. Set `OLLAMA_NUM_THREAD` to limit generation threads (default 4) or `OLLAMA_TIMEOUT_SECONDS` to adjust the local request budget (default 120 seconds).
 
 Mock chat and plan drafts exercise the full workflow with fixed guidance and retrieved citations. Hosted models can receive clinical context and de-identified knowledge entries. Use real patient data only with approved infrastructure and provider agreements. Doctors review and approve all treatment plans. Keyword-based red-flag matching covers common urgent phrases and requires clinical validation before use in care.
 
