@@ -1,0 +1,59 @@
+[
+  {
+    "title": "NICE NG59 · Low back pain and sciatica in over 16s",
+    "category": "course_material",
+    "region": "lumbar",
+    "source": "https://www.nice.org.uk/guidance/ng59/chapter/Recommendations",
+    "body": "Consider alternative diagnoses when new or changed symptoms occur. Discuss advice tailored to the person's needs and capabilities and encourage continuation of normal activities as appropriate. Consider a group exercise programme for an episode or flare, taking account of preferences and capabilities. Document baseline function, the person's goals, intervention tolerance and follow-up. Avoid routine imaging in a non-specialist setting. Reassess if symptoms change or expected recovery stalls."
+  },
+  {
+    "title": "NICE NG127 · Suspected neurological conditions",
+    "category": "symptom",
+    "region": "lumbar",
+    "severity": "HIGH",
+    "source": "https://www.nice.org.uk/guidance/ng127/chapter/Recommendations-for-adults-aged-over-16",
+    "body": "Immediately refer adults with severe low back pain radiating into the leg and new disturbance of bladder, bowel or sexual function, or new perineal numbness, for assessment for cauda equina syndrome. Record onset and changes, use the local urgent referral pathway and interrupt routine rehabilitation pending assessment."
+  },
+  {
+    "title": "NICE NG158 · Venous thromboembolic diseases",
+    "category": "symptom",
+    "severity": "HIGH",
+    "source": "https://www.nice.org.uk/guidance/ng158/chapter/Recommendations",
+    "body": "A swollen or painful leg can be a presentation of deep vein thrombosis. Chest pain, shortness of breath or coughing blood may occur with pulmonary embolism and require urgent assessment through local pathways. Stop routine exercise coaching and facilitate clinical evaluation. Formal diagnosis requires appropriate clinical assessment and investigations."
+  },
+  {
+    "title": "NHS · Broken leg",
+    "category": "symptom",
+    "region": "lower limb",
+    "severity": "HIGH",
+    "source": "https://www.nhs.uk/conditions/broken-leg/",
+    "body": "Suspect fracture after injury with substantial pain, swelling, bruising, deformity or difficulty bearing weight. Seek urgent assessment. An open injury, an abnormal angle, or a blue, numb or cold limb can need emergency assessment. Follow local triage pathways and avoid loading or exercise progression until assessed."
+  },
+  {
+    "title": "HCPC · Standards of conduct, performance and ethics",
+    "category": "regulation",
+    "source": "https://www.hcpc-uk.org/standards/standards-of-conduct-performance-and-ethics/",
+    "body": "UK example: Obtain valid consent, practise within the limits of training and competence, respect confidentiality, manage risk and keep full, clear, accurate and prompt records. Identify applicable legal and professional requirements for the patient's jurisdiction. Document referral decisions and escalate concerns through local channels."
+  },
+  {
+    "title": "JOSPT · Lateral ankle ligament sprains clinical practice guideline",
+    "category": "course_material",
+    "region": "ankle",
+    "source": "https://www.jospt.org/doi/10.2519/jospt.2021.0302",
+    "body": "Acute ankle sprains and chronic ankle instability require examination of function and impairments. After appropriate assessment, rehabilitation can include protected range of motion, progressive loading, and neuromuscular and balance exercises. Review tolerance, swelling, functional performance and goals before increasing task demands. Adapt exercise progression to the injury and individual response."
+  },
+  {
+    "title": "AAOS · Knee conditioning programme",
+    "category": "exercise",
+    "region": "knee",
+    "source": "https://orthoinfo.aaos.org/en/recovery/knee-conditioning-program/",
+    "body": "A clinician may select strengthening and mobility exercises such as straight-leg raises and knee range-of-motion drills based on assessed needs. Show the patient positioning and movement control, agree on a tolerable starting dose, and reassess the response. Ask the treating clinician how to adapt exercises for postoperative restrictions or symptom exacerbations."
+  },
+  {
+    "title": "AAOS · Rotator cuff and shoulder conditioning programme",
+    "category": "exercise",
+    "region": "shoulder",
+    "source": "https://orthoinfo.aaos.org/en/recovery/rotator-cuff-and-shoulder-conditioning-program/",
+    "body": "After assessment, a therapist may select supported shoulder mobility, flexibility exercises and progressive resistance work. Establish a functional baseline and increase demands gradually, checking for pain, loss of movement control and next-day symptom response. Follow procedure-specific restrictions where applicable."
+  }
+]
