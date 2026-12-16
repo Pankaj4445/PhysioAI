@@ -9,6 +9,7 @@ from app.api.v1.dependencies import DB, Actor, Patient, scoped_patient
 from app.models import Progress, Treatment
 from app.schemas import ProgressInput
 from app.services.progress import analytics, cutoff, view
+from app.services.reminders import scheduled_today
 
 router = APIRouter(tags=["Progress"])
 
@@ -26,14 +27,22 @@ async def list_progress(patient_id: UUID, actor: Actor, db: DB):
             .order_by(Progress.day)
         )
     )
-    query = select(Treatment.content).where(Treatment.patient_id == patient_id, Treatment.active)
+    query = select(Treatment).where(Treatment.patient_id == patient_id, Treatment.active)
     if actor.role == "DOCTOR":
         query = query.where(Treatment.doctor_id == actor.id)
-    plans = await db.scalars(query)
+    plans = list(await db.scalars(query))
     prescribed = max(
-        (item["sessions_per_week"] for plan in plans for item in plan["exercises"]), default=0
+        (item["sessions_per_week"] for plan in plans for item in plan.content["exercises"]),
+        default=0,
     )
-    return {"entries": [view(row) for row in rows], **analytics(rows, prescribed)}
+    today = datetime.now(UTC).date()
+    return {
+        "entries": [view(row) for row in rows],
+        "scheduled_exercises": sorted(
+            {exercise for plan in plans for exercise in scheduled_today(plan, today)}
+        ),
+        **analytics(rows, prescribed),
+    }
 
 
 @router.put("/progress")

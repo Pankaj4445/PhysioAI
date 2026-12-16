@@ -1,5 +1,6 @@
 import { PhotoUpload } from "./contacts";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { api, json, queries } from "../api/client";
 import {
@@ -8,6 +9,7 @@ import {
   Field,
   form,
   PageTitle,
+  State,
   text,
   useAction,
 } from "../components/ui";
@@ -51,6 +53,7 @@ export function Profile({ user }: { user: User }) {
     <>
       <PageTitle title="Profile" detail={user.email} />
       <PhotoUpload user={user} />
+      {!doctor && <RelativeReminder />}
       <Card
         title={doctor ? "Practice profile & availability" : "Health profile"}
       >
@@ -318,5 +321,84 @@ export function Profile({ user }: { user: User }) {
         </form>
       </Card>
     </>
+  );
+}
+
+type ReminderPreference = { email: string | null; delivery_available: boolean };
+
+function RelativeReminder() {
+  const path = "/patients/me/exercise-reminder";
+  const preference = useQuery({
+    queryKey: ["exercise-reminder"],
+    queryFn: () => api<ReminderPreference>(path),
+  });
+  const action = useAction<ReminderPreference>();
+  const save = (email: string | null) =>
+    action.run(
+      async () => {
+        const result = await api<ReminderPreference>(
+          path,
+          json("PUT", { email }),
+        );
+        queries.setQueryData(["exercise-reminder"], result);
+        return result;
+      },
+      email ? "Exercise reminders saved." : "Exercise reminders turned off.",
+    );
+  return (
+    <Card title="Exercise reminders for a relative">
+      <p>
+        With your permission, PhysioAI emails your relative the names of
+        scheduled exercises you did not mark complete by the end of the UTC day.
+      </p>
+      <State loading={preference.isPending} error={preference.error} />
+      {preference.data && (
+        <>
+          {!preference.data.delivery_available && (
+            <p className="notice spaced">
+              Email delivery is unavailable until SMTP is configured.
+            </p>
+          )}
+          <form
+            key={preference.data.email ?? "new"}
+            className="stack spaced"
+            onSubmit={(event) => {
+              const data = form(event);
+              void save(text(data, "relative_email"));
+            }}
+          >
+            <Field label="Relative’s email address">
+              <input
+                type="email"
+                name="relative_email"
+                defaultValue={preference.data.email ?? ""}
+                maxLength={254}
+                required
+              />
+            </Field>
+            <label className="check">
+              <input type="checkbox" required /> I agree to share missed
+              exercise names with this person.
+            </label>
+            <div className="actions">
+              <button className="button primary" disabled={action.busy}>
+                Save reminders
+              </button>
+              {preference.data.email && (
+                <button
+                  className="button outline"
+                  type="button"
+                  disabled={action.busy}
+                  onClick={() => void save(null)}
+                >
+                  Turn off reminders
+                </button>
+              )}
+            </div>
+          </form>
+        </>
+      )}
+      <Feedback error={action.error} success={action.success} />
+    </Card>
   );
 }

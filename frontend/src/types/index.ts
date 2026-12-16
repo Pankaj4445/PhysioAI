@@ -64,6 +64,7 @@ export type Plan = {
     Pick<Exercise, "name" | "instructions"> & { video: Video | null })[];
 };
 export type ProgressEntry = {
+  mobility?: number | null;
   day: string;
   completed_exercises: string[];
   pain: number;
@@ -73,6 +74,7 @@ export type ProgressEntry = {
   notes: string;
 };
 export type Progress = {
+  scheduled_exercises: string[];
   entries: ProgressEntry[];
   streak: number;
   pain_delta: number | null;

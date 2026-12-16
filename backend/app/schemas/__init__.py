@@ -116,6 +116,7 @@ class Plan(DTO):
 
 
 class ProgressInput(DTO):
+    mobility: Rating | None = None
     day: date
     completed_exercises: set[UUID] = Field(default_factory=set, max_length=40)
     pain: Rating
@@ -158,3 +159,7 @@ class InvoiceCreate(DTO):
     currency: Literal["INR", "USD", "EUR", "GBP", "CAD", "AUD"]
     amount_minor: int = Field(gt=0, le=999999999)
     email_patient: bool = True
+
+
+class ExerciseReminderPreference(DTO):
+    email: EmailStr | None = Field(default=None, max_length=254)

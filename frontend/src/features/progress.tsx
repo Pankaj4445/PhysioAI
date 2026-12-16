@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Bar,
@@ -44,7 +45,8 @@ export function ProgressView({
     queryFn: () => api<Plan[]>(`/patients/${patientId}/treatments`),
     enabled: canLog,
   });
-  const latest = progress.data?.entries.find((item) => item.day === today());
+  const [day, setDay] = useState(today);
+  const entry = progress.data?.entries.find((item) => item.day === day);
   return (
     <>
       {canLog && (
@@ -55,12 +57,30 @@ export function ProgressView({
       )}
       <State loading={progress.isPending} error={progress.error} />
       {canLog && (
-        <Log
-          key={latest ? JSON.stringify(latest) : "new"}
-          patientId={patientId}
-          plans={plans.data ?? []}
-          latest={latest}
-        />
+        <Card title="Log a session">
+          <Field label="Session date (UTC)">
+            <input
+              type="date"
+              value={day}
+              max={today()}
+              onChange={(event) => setDay(event.target.value)}
+            />
+          </Field>
+          {progress.data && day && (
+            <Log
+              key={day}
+              day={day}
+              patientId={patientId}
+              plans={plans.data ?? []}
+              latest={entry}
+              scheduled={
+                day === today() ? progress.data.scheduled_exercises : []
+              }
+              savingBlocked={plans.isPending || plans.isError}
+            />
+          )}
+          <State error={plans.error} />
+        </Card>
       )}
       {progress.data && <Charts data={progress.data} />}
     </>
@@ -71,33 +91,47 @@ function Log({
   patientId,
   plans,
   latest,
+  day,
+  scheduled,
+  savingBlocked,
 }: {
   patientId: string;
   plans: Plan[];
   latest?: ProgressEntry;
+  day: string;
+  scheduled: string[];
+  savingBlocked: boolean;
 }) {
   const action = useAction<ProgressEntry>();
   const exercises = [
     ...new Map(
       plans
-        .filter((plan) => plan.active)
-        .flatMap((plan) => plan.exercises)
+        .flatMap((plan) =>
+          plan.exercises.filter(
+            (exercise) =>
+              plan.active ||
+              latest?.completed_exercises.includes(exercise.exercise_id),
+          ),
+        )
         .map((item) => [item.exercise_id, item]),
     ).values(),
   ];
   return (
-    <Card title="Log a session">
+    <>
       <form
-        className="stack"
+        className="stack spaced"
         onSubmit={(event) => {
           const data = form(event);
           void action.run(async () => {
             const entry = await api<ProgressEntry>(
               "/progress",
               json("PUT", {
-                day: text(data, "day"),
+                day,
                 pain: Number(text(data, "pain")),
-                rom: text(data, "rom") ? Number(text(data, "rom")) : null,
+                rom: latest?.rom ?? null,
+                mobility: text(data, "mobility")
+                  ? Number(text(data, "mobility"))
+                  : null,
                 fatigue: Number(text(data, "fatigue")),
                 stiffness: Number(text(data, "stiffness")),
                 notes: text(data, "notes"),
@@ -112,55 +146,27 @@ function Log({
         }}
       >
         <div className="form-grid">
-          <Field label="Session date">
-            <input
-              type="date"
-              name="day"
-              defaultValue={today()}
-              max={today()}
-              required
-            />
-          </Field>
-          <Field label="Pain score (0–10)">
-            <input
-              type="number"
-              min={0}
-              max={10}
-              name="pain"
-              defaultValue={latest?.pain ?? 0}
-              required
-            />
-          </Field>
-          <Field label="Range of motion (degrees)">
-            <input
-              type="number"
-              min={0}
-              max={360}
-              step="0.1"
-              name="rom"
-              defaultValue={latest?.rom ?? ""}
-            />
-          </Field>
-          <Field label="Fatigue (0–10)">
-            <input
-              type="number"
-              min={0}
-              max={10}
-              name="fatigue"
-              defaultValue={latest?.fatigue ?? 0}
-              required
-            />
-          </Field>
-          <Field label="Stiffness (0–10)">
-            <input
-              type="number"
-              min={0}
-              max={10}
-              name="stiffness"
-              defaultValue={latest?.stiffness ?? 0}
-              required
-            />
-          </Field>
+          <Feeling
+            name="pain"
+            label="How much pain do you feel?"
+            prior={latest?.pain}
+          />
+          <Feeling
+            name="mobility"
+            label="How easily can you move?"
+            prior={latest?.mobility}
+            mobility
+          />
+          <Feeling
+            name="fatigue"
+            label="How tired do you feel?"
+            prior={latest?.fatigue}
+          />
+          <Feeling
+            name="stiffness"
+            label="How stiff do you feel?"
+            prior={latest?.stiffness}
+          />
         </div>
         {exercises.length > 0 && (
           <fieldset>
@@ -175,7 +181,12 @@ function Log({
                     item.exercise_id,
                   )}
                 />
-                {item.name}
+                <span>
+                  {item.name}
+                  {scheduled.includes(item.exercise_id) && (
+                    <small className="scheduled-label">Scheduled today</small>
+                  )}
+                </span>
               </label>
             ))}
           </fieldset>
@@ -188,11 +199,66 @@ function Log({
           />
         </Field>
         <Feedback error={action.error} success={action.success} />
-        <button className="button primary fit" disabled={action.busy}>
+        <button
+          className="button primary fit"
+          disabled={action.busy || savingBlocked}
+        >
           Save session
         </button>
       </form>
-    </Card>
+    </>
+  );
+}
+
+const symptomLevels = [
+  [0, "None"],
+  [2, "Very low"],
+  [4, "Low"],
+  [6, "Moderate"],
+  [8, "High"],
+  [10, "Very high"],
+] as const;
+const mobilityLevels = [
+  [0, "Very limited"],
+  [2, "Limited"],
+  [5, "Somewhat limited"],
+  [8, "Mostly easy"],
+  [10, "Easy"],
+] as const;
+
+function Feeling({
+  name,
+  label,
+  prior,
+  mobility = false,
+}: {
+  name: string;
+  label: string;
+  prior?: number | null;
+  mobility?: boolean;
+}) {
+  const levels = mobility ? mobilityLevels : symptomLevels;
+  return (
+    <Field label={label}>
+      <select
+        name={name}
+        defaultValue={prior ?? ""}
+        required={!mobility}
+        className="feeling-select"
+      >
+        <option value="" disabled={!mobility}>
+          {mobility ? "Skip this question" : "Choose an answer"}
+        </option>
+        {prior != null && !levels.some(([value]) => value === prior) && (
+          <option value={prior}>Keep previous rating</option>
+        )}
+        {levels.map(([value, description]) => (
+          <option key={value} value={value}>
+            {description}
+          </option>
+        ))}
+      </select>
+    </Field>
   );
 }
 
@@ -255,26 +321,61 @@ export function Charts({ data }: { data: Progress }) {
             : ""}
         </p>
       </Card>
-      <Card title="Range of motion">
-        <div className="chart" aria-label="Measured range of motion over time">
-          <ResponsiveContainer>
-            <LineChart data={data.entries}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="day" tickFormatter={date} tick={axes} />
-              <YAxis tick={axes} width={34} />
-              <Tooltip />
-              <Line
-                name="ROM (degrees)"
-                type="monotone"
-                dataKey="rom"
-                stroke="#276598"
-                strokeWidth={2}
-                connectNulls
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      </Card>
+      {data.entries.some((entry) => entry.mobility != null) && (
+        <Card title="Ease of movement">
+          <div
+            className="chart"
+            aria-label="Self-reported ease of movement over time"
+          >
+            <ResponsiveContainer>
+              <LineChart data={data.entries}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="day" tickFormatter={date} tick={axes} />
+                <YAxis hide domain={[0, 10]} />
+                <Tooltip
+                  formatter={(value) =>
+                    mobilityLevels.find(
+                      ([level]) => level === Number(value),
+                    )?.[1] ?? String(value)
+                  }
+                />
+                <Line
+                  name="Ease of movement"
+                  dataKey="mobility"
+                  stroke="#276598"
+                  strokeWidth={2}
+                  connectNulls
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+      )}
+      {data.entries.some((entry) => entry.rom != null) && (
+        <Card title="Range of motion">
+          <div
+            className="chart"
+            aria-label="Measured range of motion over time"
+          >
+            <ResponsiveContainer>
+              <LineChart data={data.entries}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="day" tickFormatter={date} tick={axes} />
+                <YAxis tick={axes} width={34} />
+                <Tooltip />
+                <Line
+                  name="ROM (degrees)"
+                  type="monotone"
+                  dataKey="rom"
+                  stroke="#276598"
+                  strokeWidth={2}
+                  connectNulls
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+      )}
       <Card title="Recent sessions">
         <ul className="rows">
           {[...data.entries]
@@ -284,8 +385,11 @@ export function Charts({ data }: { data: Progress }) {
               <li key={entry.day}>
                 <strong>{entry.day}</strong>
                 <p>
-                  Pain {entry.pain}/10 · {entry.completed_exercises.length}{" "}
-                  completed{entry.rom !== null ? ` · ROM ${entry.rom}°` : ""}
+                  Pain:{" "}
+                  {symptomLevels.find(([level]) => level === entry.pain)?.[1] ??
+                    `${entry.pain}/10`}{" "}
+                  · {entry.completed_exercises.length} completed
+                  {entry.rom !== null ? ` · ROM ${entry.rom}°` : ""}
                 </p>
                 {entry.notes && <p>{entry.notes}</p>}
               </li>

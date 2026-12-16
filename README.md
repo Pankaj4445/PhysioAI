@@ -33,6 +33,8 @@ The seed command prints the password for newly created accounts. Existing accoun
 8. When either participant proposes a new time, the original appointment stays in place until the other participant accepts. Proposed times are checked again at acceptance. Both portals show when the appointment was requested.
 9. Issue an invoice from the doctor’s **Invoices** page. The patient sees it in the app, and the worker queues an email with the invoice reference and amount if email is selected and SMTP is configured. The notification bell shows unread appointment, treatment plan, and invoice updates.
 
+Patients can opt in to missed-exercise email reminders under **Profile**. The worker checks the previous UTC day hourly, starting at 00:15 UTC. Only exercises due under an active plan are included. Sessions are spread across the Monday-to-Sunday week using the plan’s sessions-per-week setting. For example, three sessions fall on Monday, Wednesday, and Friday, while seven sessions are daily. Reminders begin after the assignment date and end after the prescribed number of weeks. The **Progress** page marks exercises scheduled today. Email delivery uses the existing SMTP settings.
+
 To stop the services while retaining data, use `docker compose down`.
 
 ## Architecture

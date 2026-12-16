@@ -188,9 +188,13 @@ class Message(Record, Base):
 
 class AppointmentNotice(Record, Base):
     __tablename__ = "appointment_notices"
+    __table_args__ = (UniqueConstraint("reminder_patient_id", "reminder_day"),)
 
     recipient: Mapped[str] = mapped_column(String(254))
     invoice_id: Mapped[UUID | None] = mapped_column(ForeignKey("invoices.id"))
+    reminder_patient_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    reminder_day: Mapped[date | None]
+    missed_exercises: Mapped[dict[str, str] | None] = mapped_column(JSONB)
     next_attempt: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )
@@ -215,3 +219,10 @@ class Invoice(Record, Base):
     description: Mapped[str] = mapped_column(String(500))
     currency: Mapped[str] = mapped_column(String(3))
     amount_minor: Mapped[int]
+
+
+class ExerciseReminder(Record, Base):
+    __tablename__ = "exercise_reminders"
+    patient_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), unique=True)
+    email: Mapped[str] = mapped_column(String(254))
+    enabled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

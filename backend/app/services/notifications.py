@@ -11,18 +11,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db.session import sessions
-from app.models import AppointmentNotice, Invoice, Notification
+from app.models import AppointmentNotice, ExerciseReminder, Invoice, Notification, Progress
 
 logger = logging.getLogger(__name__)
 
 
-def send_email(notice: AppointmentNotice, invoice: Invoice | None):
+def send_email(notice: AppointmentNotice, invoice: Invoice | None, missed: list[str] | None = None):
     config = settings()
     email = EmailMessage()
     email["From"] = config.smtp_from
     email["To"] = notice.recipient
     email["Message-ID"] = f"<{notice.id}@{config.smtp_from.rsplit('@', 1)[-1]}>"
-    if invoice is None:
+    if missed:
+        email["Subject"] = "PhysioAI exercise reminder"
+        exercise_list = "\n".join(f"- {name}" for name in missed)
+        email.set_content(
+            f"These scheduled exercises were not logged as completed for {notice.reminder_day} (UTC):\n"
+            f"{exercise_list}\n\nPlease check in about their exercise routine."
+        )
+    elif invoice is None:
         email["Subject"] = "PhysioAI appointment activity"
         email.set_content(
             "An appointment has been updated. Sign in to PhysioAI to review your schedule."
@@ -60,7 +67,36 @@ async def deliver_notices(ctx):
                 return
             try:
                 invoice = await db.get(Invoice, notice.invoice_id) if notice.invoice_id else None
-                await to_thread.run_sync(send_email, notice, invoice)
+                missed = None
+                if notice.reminder_patient_id and notice.reminder_day:
+                    preference = await db.scalar(
+                        select(ExerciseReminder).where(
+                            ExerciseReminder.patient_id == notice.reminder_patient_id,
+                            ExerciseReminder.email == notice.recipient,
+                        )
+                    )
+                    log = await db.scalar(
+                        select(Progress).where(
+                            Progress.patient_id == notice.reminder_patient_id,
+                            Progress.day == notice.reminder_day,
+                        )
+                    )
+                    completed = set(log.content["completed_exercises"]) if log else set()
+                    missed = sorted(
+                        {
+                            name
+                            for key, name in (notice.missed_exercises or {}).items()
+                            if key not in completed
+                        }
+                    )
+                    if (
+                        preference is None
+                        or preference.enabled_at.date() > notice.reminder_day
+                        or not missed
+                    ):
+                        notice.finished = True
+                        continue
+                await to_thread.run_sync(send_email, notice, invoice, missed)
             except (OSError, smtplib.SMTPException):
                 notice.attempts += 1
                 notice.finished = notice.attempts >= 5

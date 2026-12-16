@@ -3,12 +3,14 @@ from uuid import UUID
 
 from anyio import open_file
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
 
 from app.api.v1.dependencies import DB, Actor, Doctor, Patient, scoped_patient
 from app.api.v1.routers.auth import user_view
-from app.models import Assignment, Progress, User
-from app.schemas import DoctorProfile, PatientProfile
+from app.core.config import settings
+from app.models import Assignment, ExerciseReminder, Progress, User
+from app.schemas import DoctorProfile, ExerciseReminderPreference, PatientProfile
 from app.services.media import photo_type, profile_photo, upload
 
 router = APIRouter(tags=["Profiles"])
@@ -141,3 +143,30 @@ async def get_photo(user_id: UUID, actor: Actor, db: DB):
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.get("/patients/me/exercise-reminder")
+async def exercise_reminder(actor: Patient, db: DB):
+    email = await db.scalar(
+        select(ExerciseReminder.email).where(ExerciseReminder.patient_id == actor.id)
+    )
+    return {"email": email, "delivery_available": bool(settings().smtp_host)}
+
+
+@router.put("/patients/me/exercise-reminder")
+async def set_exercise_reminder(data: ExerciseReminderPreference, actor: Patient, db: DB):
+    if data.email is None:
+        await db.execute(delete(ExerciseReminder).where(ExerciseReminder.patient_id == actor.id))
+    else:
+        row = insert(ExerciseReminder).values(
+            patient_id=actor.id, email=data.email, enabled_at=datetime.now(UTC)
+        )
+        await db.execute(
+            row.on_conflict_do_update(
+                index_elements=[ExerciseReminder.patient_id],
+                set_={"email": row.excluded.email, "enabled_at": row.excluded.enabled_at},
+                where=ExerciseReminder.email != row.excluded.email,
+            )
+        )
+    await db.commit()
+    return {"email": data.email, "delivery_available": bool(settings().smtp_host)}

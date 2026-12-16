@@ -883,3 +883,25 @@ summary {
 .workspace {
   padding-bottom: 5.25rem;
 }
+
+.card.treatment-active {
+  background: #ecf8ef;
+  border-color: #a9d2b4;
+}
+.card.treatment-completed {
+  background: #f0f2f6;
+  border-color: #cbd3df;
+}
+.treatment-completed .status-completed {
+  background: #dfe6ef;
+  color: #304360;
+}
+.field .feeling-select {
+  min-height: 52px;
+  font-size: 1rem;
+}
+.scheduled-label {
+  display: block;
+  color: var(--primary);
+  font-weight: 650;
+}

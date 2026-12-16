@@ -78,10 +78,14 @@ export function Treatment({
         }
       />
       {plans.data?.map((plan) => (
-        <Card key={plan.id} title={plan.diagnosis || "Treatment plan"}>
+        <Card
+          key={plan.id}
+          className={plan.active ? "treatment-active" : "treatment-completed"}
+          title={plan.diagnosis || "Treatment plan"}
+        >
           <div className="stack">
             <div className="actions">
-              <Status value={plan.active ? "ACTIVE" : "PAST"} />
+              <Status value={plan.active ? "ACTIVE" : "COMPLETED"} />
               <span>{plan.weeks} weeks</span>
               {doctor && plan.active && (
                 <button
